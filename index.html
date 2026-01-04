@@ -1,0 +1,1974 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Synapse</title>
+    <link rel="icon" type="image/png" href="synapse-logo.png" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <!-- Prism.js for syntax highlighting -->
+    <link href="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/themes/prism-tomorrow.min.css" rel="stylesheet" />
+    <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/components/prism-core.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/prismjs@1.29.0/plugins/autoloader/prism-autoloader.min.js"></script>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+        cursor: default !important; /* Force default cursor everywhere */
+      }
+
+      body, html {
+        font-family: 'Inter', sans-serif;
+        background: transparent;
+        overflow: hidden; /* Let overlay handle scrolling */
+        margin: 0;
+        padding: 0;
+        height: 100%;
+        width: 100%;
+        cursor: default !important;
+      }
+
+      /* Main overlay container - invisible to screen capture */
+      .stealth-overlay {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        z-index: 9999;
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-start;
+        align-items: center;
+        pointer-events: auto;
+        background: transparent;
+        overflow: hidden; /* Let overlay-content handle scroll */
+      }
+
+      .stealth-overlay.active {
+        display: flex;
+      }
+
+      /* Content container - the compact bar */
+      .overlay-content {
+        width: 100%;
+        height: 100%;
+        background: rgba(15, 15, 15, 0.85);
+        backdrop-filter: blur(25px);
+        -webkit-backdrop-filter: blur(25px);
+        border-radius: 0; /* No rounded corners */
+        padding: 0 20px;
+        border: none; /* No border */
+        display: flex;
+        flex-direction: row; /* Single line layout */
+        align-items: center;
+        justify-content: space-between;
+        pointer-events: auto;
+        box-sizing: border-box;
+        box-shadow: none; /* Remove shadow too */
+        transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+        overflow: hidden; /* No scroll in compact mode */
+      }
+      
+      /* Custom scrollbar styling - MORE VISIBLE */
+      .overlay-content::-webkit-scrollbar {
+        width: 10px;
+      }
+      
+      .overlay-content::-webkit-scrollbar-track {
+        background: rgba(255, 255, 255, 0.08);
+        border-radius: 5px;
+        margin: 5px 0;
+      }
+      
+      .overlay-content::-webkit-scrollbar-thumb {
+        background: rgba(76, 175, 80, 0.5); /* Green to match theme */
+        border-radius: 5px;
+        border: 2px solid transparent;
+        background-clip: padding-box;
+      }
+      
+      .overlay-content::-webkit-scrollbar-thumb:hover {
+        background: rgba(76, 175, 80, 0.7);
+      }
+      
+      /* When expanded, switch to column layout */
+      .overlay-content.expanded {
+        flex-direction: column;
+        padding: 15px 20px;
+        border-radius: 0; /* No rounded corners */
+        border: none; /* No border */
+        overflow-y: scroll !important; /* ALWAYS show scrollbar for scroll */
+        overflow-x: hidden;
+        align-items: flex-start;
+        max-height: 100%;
+        -webkit-overflow-scrolling: touch; /* Smooth scroll on macOS */
+      }
+
+      /* Header */
+      .overlay-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        height: 60px; /* Fixed height for the single line view */
+        flex-shrink: 0;
+        width: 100%;
+      }
+
+      .header-left {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+
+      .app-logo {
+        width: 28px;
+        height: 28px;
+        object-fit: contain;
+        filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3));
+      }
+
+      .overlay-title {
+        color: rgba(255, 255, 255, 0.95);
+        font-size: 15px;
+        font-weight: 600;
+        letter-spacing: 0.3px;
+        margin: 0;
+        text-shadow: 0 1px 2px rgba(0,0,0,0.5);
+      }
+
+      .language-dropdown {
+        background: rgba(255, 255, 255, 0.1);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 8px;
+        color: rgba(255, 255, 255, 0.9);
+        padding: 6px 12px;
+        font-size: 12px;
+        font-weight: 500;
+        outline: none;
+        cursor: default;
+        transition: all 0.2s ease;
+        -webkit-appearance: none; /* Remove default arrow */
+        appearance: none;
+        text-align: center;
+      }
+      
+      .language-dropdown:hover {
+        background: rgba(255, 255, 255, 0.15);
+        border-color: rgba(255, 255, 255, 0.2);
+      }
+
+      .language-dropdown:focus {
+        background: rgba(255, 255, 255, 0.2);
+        box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.1);
+      }
+
+      /* Opacity slider styling */
+      .opacity-control {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-left: 15px;
+      }
+
+      .opacity-label {
+        color: rgba(255, 255, 255, 0.5);
+        font-size: 11px;
+        font-weight: 500;
+        text-transform: uppercase;
+        letter-spacing: 0.5px;
+      }
+
+      .opacity-slider {
+        width: 80px;
+        height: 4px;
+        -webkit-appearance: none;
+        appearance: none;
+        background: rgba(255, 255, 255, 0.15);
+        border-radius: 2px;
+        outline: none;
+        cursor: default;
+      }
+
+      .opacity-slider::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.8);
+        cursor: default;
+        border: 2px solid rgba(76, 175, 80, 0.6);
+        transition: all 0.2s ease;
+      }
+
+      .opacity-slider::-webkit-slider-thumb:hover {
+        background: #fff;
+        border-color: rgba(76, 175, 80, 0.9);
+        transform: scale(1.1);
+      }
+
+      .opacity-slider::-moz-range-thumb {
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background: rgba(255, 255, 255, 0.8);
+        cursor: default;
+        border: 2px solid rgba(76, 175, 80, 0.6);
+      }
+
+      .opacity-value {
+        color: rgba(255, 255, 255, 0.6);
+        font-size: 11px;
+        font-weight: 500;
+        min-width: 32px;
+        text-align: center;
+      }
+
+      .overlay-subtitle {
+        display: none;
+      }
+
+      /* Main content area - hidden by default for single-line bar */
+      .main-content {
+        display: none; /* Hidden in compact mode */
+        gap: 20px;
+        min-height: 0; /* Important for flexbox scrolling */
+        width: 100%;
+        align-items: flex-start;
+        opacity: 0;
+        transition: opacity 0.3s ease;
+        margin-top: 10px;
+        flex: 1;
+        overflow: visible; /* Allow content to flow naturally for parent scroll */
+      }
+      
+      /* Show content when window expands */
+      .overlay-content.expanded .main-content {
+        display: flex;
+        opacity: 1;
+      }
+
+      /* Left panel */
+      .left-panel {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 15px;
+        min-width: 300px;
+        /* Allow natural height */
+      }
+
+      /* Right panel */
+      .right-panel {
+        flex: 2;
+        display: flex;
+        flex-direction: column;
+        gap: 15px;
+        min-width: 400px;
+        max-width: calc(100% - 340px); /* Account for left panel width + gap */
+        overflow: visible; /* Allow content to be visible for parent scroll */
+        min-height: 0; /* Important for flexbox scrolling */
+      }
+
+      /* Language selector */
+      .language-section {
+        background: rgba(255, 255, 255, 0.002);
+        border-radius: 10px;
+        padding: 15px;
+        border: 1px solid rgba(255, 255, 255, 0.005);
+      }
+
+      .language-selector {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .language-btn {
+        background: rgba(255, 255, 255, 0.01);
+        border: 1px solid rgba(255, 255, 255, 0.02);
+        border-radius: 6px;
+        padding: 6px 12px;
+        color: rgba(204, 204, 204, 0.25);
+        font-size: 12px;
+        cursor: default;
+        transition: all 0.2s ease;
+        pointer-events: auto;
+        user-select: none;
+      }
+
+      .language-btn:hover {
+        background: rgba(76, 175, 80, 0.04);
+        border-color: rgba(76, 175, 80, 0.3);
+        pointer-events: auto;
+      }
+
+      .language-btn.active {
+        background: rgba(76, 175, 80, 0.3);
+        border-color: rgba(76, 175, 80, 0.4);
+        color: rgba(255, 255, 255, 0.7);
+        pointer-events: auto;
+      }
+
+      /* Status section */
+      .status-section {
+        background: rgba(255, 255, 255, 0.02);
+        border-radius: 10px;
+        padding: 15px;
+        border: 1px solid rgba(255, 255, 255, 0.03);
+        flex-shrink: 0;
+      }
+
+      .status-title {
+        color: rgba(255, 255, 255, 0.65);
+        font-size: 14px;
+        font-weight: 500;
+        margin-bottom: 10px;
+      }
+
+      .screenshot-queue {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 10px;
+      }
+
+      .screenshot-item {
+        width: 60px;
+        height: 60px;
+        border-radius: 6px;
+        overflow: hidden;
+        border: 2px solid rgba(255, 255, 255, 0.1);
+      }
+
+      .screenshot-item img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+      }
+
+      .queue-count {
+        color: rgba(76, 175, 80, 0.7);
+        font-weight: 500;
+      }
+
+      /* Response section */
+      .response-section {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        flex: 1;
+        overflow: visible; /* Allow content to show for parent scroll */
+        min-height: 0; /* Important for flexbox scrolling */
+      }
+
+      .response-content {
+        border-radius: 10px;
+        padding: 0;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        display: flex;
+        flex-direction: column;
+        width: 100%;
+        overflow: visible; /* Allow content to show for parent scroll */
+        min-height: 100px; /* Minimum height to ensure visibility */
+      }
+      
+      .response-content::-webkit-scrollbar {
+        width: 8px;
+      }
+      
+      .response-content::-webkit-scrollbar-track {
+        background: rgba(255, 255, 255, 0.05);
+        border-radius: 4px;
+      }
+      
+      .response-content::-webkit-scrollbar-thumb {
+        background: rgba(255, 255, 255, 0.2);
+        border-radius: 4px;
+      }
+      
+      .response-content::-webkit-scrollbar-thumb:hover {
+        background: rgba(255, 255, 255, 0.3);
+      }
+
+      .response-text {
+        color: rgba(255, 255, 255, 0.7);
+        line-height: 1.6;
+        white-space: pre-wrap;
+        word-wrap: break-word;
+        padding: 15px;
+      }
+
+      .response-loading {
+        color: rgba(136, 136, 136, 0.5);
+        text-align: center;
+        font-style: italic;
+        padding: 40px 20px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        flex: 1;
+      }
+
+      /* Code block styling */
+      .code-container {
+        display: flex;
+        flex-direction: column;
+        width: 100%;
+        overflow: visible;
+      }
+
+      .code-header {
+        background: rgba(255, 255, 255, 0.03);
+        padding: 8px 15px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-shrink: 0;
+      }
+
+      .code-language {
+        color: rgba(76, 175, 80, 0.7);
+        font-size: 12px;
+        font-weight: 500;
+        text-transform: uppercase;
+      }
+
+      .copy-btn {
+        background: rgba(76, 175, 80, 0.15);
+        border: 1px solid rgba(76, 175, 80, 0.25);
+        border-radius: 4px;
+        padding: 4px 8px;
+        color: rgba(76, 175, 80, 0.7);
+        font-size: 11px;
+        cursor: default;
+        transition: all 0.2s ease;
+        pointer-events: auto;
+        user-select: none;
+      }
+
+      .copy-btn:hover {
+        background: rgba(76, 175, 80, 0.25);
+        pointer-events: auto;
+      }
+
+      .code-block {
+        background: transparent;
+        padding: 0;
+        margin: 0;
+        border: none;
+        border-radius: 0;
+        width: 100%;
+        overflow-x: auto; /* Horizontal scroll for wide code */
+        overflow-y: visible; /* Let parent handle vertical scroll */
+      }
+
+      /* Prism.js code styling overrides */
+      .code-block pre {
+        margin: 0 !important;
+        padding: 15px !important;
+        background: transparent !important;
+        font-family: 'JetBrains Mono', 'Fira Code', 'Courier New', monospace !important;
+        font-size: 13px !important;
+        line-height: 1.4 !important;
+        white-space: pre !important;
+        overflow-x: auto !important; /* Horizontal scroll for wide code */
+        overflow-y: visible !important; /* Show all lines */
+        border: none !important;
+        border-radius: 0 !important;
+      }
+
+      .code-block code {
+        background: transparent !important;
+        padding: 0 !important;
+        font-family: inherit !important;
+        font-size: inherit !important;
+        color: rgba(232, 232, 232, 0.9) !important;
+      }
+
+      /* Custom scrollbar styling for code blocks */
+      .code-block::-webkit-scrollbar {
+        width: 8px;
+        height: 8px;
+      }
+
+      .code-block::-webkit-scrollbar-track {
+        background: rgba(255, 255, 255, 0.03);
+        border-radius: 4px;
+      }
+
+      .code-block::-webkit-scrollbar-thumb {
+        background: rgba(76, 175, 80, 0.25);
+        border-radius: 4px;
+      }
+
+      .code-block::-webkit-scrollbar-thumb:hover {
+        background: rgba(76, 175, 80, 0.4);
+      }
+
+      /* Override Prism.js token colors to match our theme */
+      .token.comment,
+      .token.prolog,
+      .token.doctype,
+      .token.cdata {
+        color: rgba(106, 153, 85, 0.8) !important;
+        font-style: italic !important;
+      }
+
+      .token.punctuation {
+        color: rgba(232, 232, 232, 0.7) !important;
+      }
+
+      .token.namespace {
+        opacity: 0.7;
+      }
+
+      .token.property,
+      .token.tag,
+      .token.constant,
+      .token.symbol,
+      .token.deleted {
+        color: rgba(248, 248, 242, 0.8) !important;
+      }
+
+      .token.boolean,
+      .token.number {
+        color: rgba(174, 129, 255, 0.8) !important;
+      }
+
+      .token.selector,
+      .token.attr-name,
+      .token.string,
+      .token.char,
+      .token.builtin,
+      .token.inserted {
+        color: rgba(166, 226, 46, 0.8) !important;
+      }
+
+      .token.operator,
+      .token.entity,
+      .token.url,
+      .language-css .token.string,
+      .style .token.string,
+      .token.variable {
+        color: rgba(248, 248, 242, 0.8) !important;
+      }
+
+      .token.atrule,
+      .token.attr-value,
+      .token.function,
+      .token.class-name {
+        color: rgba(102, 217, 239, 0.8) !important;
+      }
+
+      .token.keyword {
+        color: rgba(249, 38, 114, 0.8) !important;
+      }
+
+      .token.regex,
+      .token.important {
+        color: rgba(253, 151, 31, 0.8) !important;
+      }
+
+      .token.important,
+      .token.bold {
+        font-weight: bold;
+      }
+
+      .token.italic {
+        font-style: italic;
+      }
+
+      .token.entity {
+        cursor: help;
+      }
+
+      /* Explanation section */
+      .explanation-section {
+        background: rgba(255, 255, 255, 0.02);
+        border-radius: 10px;
+        padding: 15px;
+        border: 1px solid rgba(255, 255, 255, 0.03);
+        flex: 1; /* Take up remaining space */
+        display: flex;
+        flex-direction: column;
+        min-height: 200px; /* Minimum height */
+      }
+
+      .explanation-content {
+        background: rgba(255, 255, 255, 0.01);
+        border-radius: 8px;
+        padding: 12px;
+        border: 1px solid rgba(255, 255, 255, 0.03);
+        flex: 1; /* Take up remaining space in the section */
+        overflow-y: auto;
+        min-height: 150px; /* Minimum height */
+      }
+
+      .explanation-text {
+        color: rgba(255, 255, 255, 0.65);
+        line-height: 1.6;
+        font-size: 13px;
+        white-space: pre-wrap;
+        word-wrap: break-word;
+      }
+
+      /* Custom scrollbar for explanation */
+      .explanation-content::-webkit-scrollbar {
+        width: 6px;
+      }
+
+      .explanation-content::-webkit-scrollbar-track {
+        background: rgba(255, 255, 255, 0.03);
+        border-radius: 3px;
+      }
+
+      .explanation-content::-webkit-scrollbar-thumb {
+        background: rgba(76, 175, 80, 0.25);
+        border-radius: 3px;
+      }
+
+      .explanation-content::-webkit-scrollbar-thumb:hover {
+        background: rgba(76, 175, 80, 0.4);
+      }
+
+      /* Processing indicator */
+      .processing-indicator {
+        display: none;
+        text-align: center;
+        margin: 20px 0;
+      }
+
+      .processing-indicator.active {
+        display: block;
+      }
+
+      .spinner {
+        width: 40px;
+        height: 40px;
+        border: 4px solid rgba(255, 255, 255, 0.1);
+        border-left: 4px solid #4CAF50;
+        border-radius: 50%;
+        animation: spin 1s linear infinite;
+        margin: 0 auto 10px;
+      }
+
+      @keyframes spin {
+        0% { transform: rotate(0deg); }
+        100% { transform: rotate(360deg); }
+      }
+
+      /* MCQ-specific styling */
+      .mcq-container {
+        display: flex;
+        flex-direction: column;
+        width: 100%;
+        overflow: visible;
+      }
+
+      .mcq-header {
+        background: rgba(255, 255, 255, 0.03);
+        padding: 8px 15px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-shrink: 0;
+      }
+
+      .mcq-type {
+        color: rgba(76, 175, 80, 0.7);
+        font-size: 12px;
+        font-weight: 500;
+        text-transform: uppercase;
+      }
+
+      .mcq-content {
+        padding: 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+      }
+
+      .mcq-answer-section {
+        background: rgba(76, 175, 80, 0.05);
+        border: 1px solid rgba(76, 175, 80, 0.2);
+        border-radius: 8px;
+        padding: 15px;
+      }
+
+      .mcq-answer-header {
+        color: rgba(76, 175, 80, 0.9);
+        font-size: 14px;
+        font-weight: 600;
+        margin-bottom: 10px;
+      }
+
+      .mcq-answer-text {
+        color: rgba(255, 255, 255, 0.9);
+        font-size: 16px;
+        font-weight: 500;
+        line-height: 1.4;
+      }
+
+      .mcq-explanation-section {
+        background: rgba(255, 255, 255, 0.02);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 8px;
+        padding: 15px;
+      }
+
+      .mcq-explanation-header {
+        color: rgba(255, 255, 255, 0.8);
+        font-size: 14px;
+        font-weight: 600;
+        margin-bottom: 10px;
+      }
+
+      .mcq-explanation-text {
+        color: rgba(255, 255, 255, 0.7);
+        font-size: 13px;
+        line-height: 1.6;
+        white-space: normal;
+        word-wrap: break-word;
+      }
+
+      /* Multiple questions styling */
+      .multiple-questions-container {
+        display: flex;
+        flex-direction: column;
+        width: 100%;
+        overflow: visible;
+      }
+
+      .question-block {
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 8px;
+        margin-bottom: 20px;
+        background: rgba(255, 255, 255, 0.02);
+        overflow: hidden;
+      }
+
+      .question-header {
+        background: rgba(255, 255, 255, 0.03);
+        padding: 12px 20px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 15px;
+      }
+
+      .question-number {
+        color: rgba(255, 255, 255, 0.9);
+        font-size: 14px;
+        font-weight: 600;
+      }
+
+      .question-type {
+        color: rgba(76, 175, 80, 0.7);
+        font-size: 12px;
+        font-weight: 500;
+        text-transform: uppercase;
+      }
+
+      .code-solution {
+        padding: 0;
+        margin: 0;
+      }
+
+      .code-solution pre {
+        margin: 0;
+        border-radius: 0;
+        background: rgba(0, 0, 0, 0.3) !important;
+      }
+
+      .code-solution code {
+        font-size: 13px;
+        line-height: 1.5;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- Main Stealth Overlay -->
+    <div class="stealth-overlay" id="stealthOverlay">
+      <div class="overlay-content">
+        <!-- Header -->
+        <div class="overlay-header">
+          <div class="header-left">
+            <img src="synapse-logo.png" class="app-logo" alt="Logo" />
+            <div class="overlay-title">Synapse</div>
+          </div>
+          <div style="display: flex; align-items: center; gap: 15px;">
+            <div class="opacity-control">
+              <span class="opacity-label">Opacity</span>
+              <input type="range" id="opacity-slider" class="opacity-slider" min="10" max="100" value="100" />
+              <span id="opacity-value" class="opacity-value">100%</span>
+            </div>
+            <select id="language-select" class="language-dropdown">
+              <option value="python">Python</option>
+              <option value="cpp">C++</option>
+              <option value="java">Java</option>
+              <option value="javascript">JavaScript</option>
+              <option value="react">React</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Main Content Area -->
+        <div class="main-content">
+          <!-- Left Panel -->
+          <div class="left-panel">
+            <!-- Language Selection Removed -->
+
+            <!-- Screenshot Queue -->
+            <div class="status-section">
+              <div class="status-title">Screenshots (<span class="queue-count" id="queueCount">0</span>)</div>
+              <div class="screenshot-queue" id="screenshotQueue"></div>
+            </div>
+
+            <!-- Processing Indicator -->
+            <div class="processing-indicator" id="processingIndicator">
+              <div class="spinner"></div>
+              <div style="color: rgba(76, 175, 80, 0.7); font-size: 13px;">Processing...</div>
+            </div>
+
+            <!-- Explanation Section -->
+            <div class="explanation-section" id="explanationSection" style="display: none;">
+              <div class="status-title">📝 Explanation</div>
+              <div class="explanation-content" id="explanationContent">
+                <div class="explanation-text" style="color: rgba(255, 255, 255, 0.65); line-height: 1.6; font-size: 13px; white-space: pre-wrap; word-wrap: break-word;">
+                  Explanation will appear here after solution is generated...
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Right Panel -->
+          <div class="right-panel">
+            <!-- Response Section -->
+            <div class="response-section">
+              <div class="status-title">Code Solution</div>
+              <div class="response-content" id="responseContent">
+                <div class="response-loading">Press Ctrl+H to take screenshot, then Ctrl+Enter to process...</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      // Global state
+      window.__IS_INITIALIZED__ = true;
+      window.__LANGUAGE__ = 'python'; // Default language
+
+      let overlayVisible = true; // Start visible since window is always visible
+      let screenshotQueue = [];
+      let currentView = 'queue';
+      let selectedLanguage = 'python';
+      let hasSolutionDisplayed = false; // Track if solution is already displayed
+
+      // Map our language names to Prism.js language identifiers
+      const languageMap = {
+        'python': 'python',
+        'cpp': 'cpp',
+        'c++': 'cpp',
+        'javascript': 'javascript',
+        'java': 'java',
+        'react': 'jsx',
+        'go': 'go',
+        'rust': 'rust'
+      };
+
+      // DOM elements
+      const stealthOverlay = document.getElementById('stealthOverlay');
+      const queueCountElement = document.getElementById('queueCount');
+      const screenshotQueueElement = document.getElementById('screenshotQueue');
+      const responseContent = document.getElementById('responseContent');
+      const processingIndicator = document.getElementById('processingIndicator');
+      const explanationSection = document.getElementById('explanationSection');
+      const explanationContent = document.getElementById('explanationContent');
+      const overlayContentElement = document.querySelector('.overlay-content');
+
+      // Scroll helper functions
+      function scrollToTop() {
+        if (overlayContentElement) {
+          overlayContentElement.scrollTop = 0;
+        }
+      }
+      
+      function scrollToBottom() {
+        if (overlayContentElement) {
+          overlayContentElement.scrollTop = overlayContentElement.scrollHeight;
+        }
+      }
+
+      // Language selection handling
+      function setupLanguageSelection() {
+        const languageSelect = document.getElementById('language-select');
+        if (languageSelect) {
+          // Load saved language on startup
+          if (window.electronAPI && window.electronAPI.getSavedLanguage) {
+            window.electronAPI.getSavedLanguage().then((savedLang) => {
+              console.log('Loaded saved language:', savedLang);
+              if (savedLang) {
+                selectedLanguage = savedLang;
+                window.__LANGUAGE__ = selectedLanguage;
+                languageSelect.value = savedLang;
+              }
+            }).catch((err) => {
+              console.error('Error loading saved language:', err);
+            });
+          }
+          
+          languageSelect.addEventListener('change', (e) => {
+            const newLang = e.target.value;
+            console.log('Language changed to:', newLang);
+            selectedLanguage = newLang;
+            window.__LANGUAGE__ = selectedLanguage;
+            
+            // Save language to persistent store
+            if (window.electronAPI && window.electronAPI.saveLanguage) {
+              window.electronAPI.saveLanguage(newLang).then(() => {
+                console.log('Language saved:', newLang);
+              }).catch((err) => {
+                console.error('Error saving language:', err);
+              });
+            }
+          });
+          
+          // Set initial value
+          languageSelect.value = selectedLanguage;
+        }
+      }
+
+      // Opacity slider handling
+      function setupOpacitySlider() {
+        const opacitySlider = document.getElementById('opacity-slider');
+        const opacityValue = document.getElementById('opacity-value');
+        
+        if (opacitySlider && opacityValue) {
+          // Load saved opacity on startup
+          if (window.electronAPI && window.electronAPI.getWindowOpacity) {
+            window.electronAPI.getWindowOpacity().then((result) => {
+              if (result.success && result.opacity) {
+                const opacityPercent = Math.round(result.opacity * 100);
+                opacitySlider.value = opacityPercent;
+                opacityValue.textContent = opacityPercent + '%';
+                console.log('Loaded saved opacity:', opacityPercent + '%');
+              }
+            }).catch((err) => {
+              console.error('Error loading saved opacity:', err);
+            });
+          }
+          
+          // Handle slider change
+          opacitySlider.addEventListener('input', (e) => {
+            const value = parseInt(e.target.value);
+            opacityValue.textContent = value + '%';
+            
+            // Convert to 0-1 range and set window opacity
+            const opacity = value / 100;
+            if (window.electronAPI && window.electronAPI.setWindowOpacity) {
+              window.electronAPI.setWindowOpacity(opacity).then((result) => {
+                if (result.success) {
+                  console.log('Window opacity set to:', result.opacity);
+                }
+              }).catch((err) => {
+                console.error('Error setting opacity:', err);
+              });
+            }
+          });
+        }
+      }
+
+      // Decode HTML entities comprehensively
+      function decodeHtmlEntities(text) {
+        const textarea = document.createElement('textarea');
+        textarea.innerHTML = text;
+        let decoded = textarea.value;
+        
+        // Additional manual decoding for stubborn entities
+        decoded = decoded
+          .replace(/&#39;/g, "'")
+          .replace(/&#x27;/g, "'")
+          .replace(/&apos;/g, "'")
+          .replace(/&quot;/g, '"')
+          .replace(/&lt;/g, '<')
+          .replace(/&gt;/g, '>')
+          .replace(/&amp;/g, '&');
+          
+        return decoded;
+      }
+
+      // Create formatted code display with Prism.js
+      function createCodeDisplay(code, language) {
+        // Validate input
+        if (!code || typeof code !== 'string') {
+          console.error('❌ Invalid code input to createCodeDisplay:', code);
+          throw new Error('Invalid code input');
+        }
+
+        // Clean the code string and decode any HTML entities
+        let cleanCode = decodeHtmlEntities(code.trim());
+        
+        // Debug logging
+        console.log('🔍 Original code sample:', code.substring(0, 200));
+        console.log('🔍 After decoding sample:', cleanCode.substring(0, 200));
+        
+        if (cleanCode.length === 0) {
+          console.error('❌ Empty code input to createCodeDisplay');
+          throw new Error('Empty code input');
+        }
+
+        console.log('🎨 Creating code display for language:', language);
+        console.log('🎨 Code length:', cleanCode.length);
+
+        // Get the Prism.js language identifier
+        const prismLanguage = languageMap[language] || 'python';
+        
+        // Escape HTML entities for safe display
+        const escapedCode = cleanCode
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+        
+        const codeHtml = `
+          <div class="code-container">
+            <div class="code-header">
+              <span class="code-language">${language}</span>
+              <button class="copy-btn" onclick="event.preventDefault(); event.stopPropagation(); copyToClipboard(this.getAttribute('data-code'), this); return false;" data-code="${cleanCode.replace(/"/g, '&quot;').replace(/`/g, '&#96;')}" style="pointer-events: auto;">Copy</button>
+            </div>
+            <div class="code-block">
+              <pre><code class="language-${prismLanguage}">${escapedCode}</code></pre>
+            </div>
+          </div>
+        `;
+        
+        return codeHtml;
+      }
+
+      // Create formatted MCQ display
+      function createMCQDisplay(content) {
+        // Validate input
+        if (!content || typeof content !== 'string') {
+          console.error('❌ Invalid MCQ content:', content);
+          throw new Error('Invalid MCQ content');
+        }
+
+        // Clean the content and decode any HTML entities
+        let cleanContent = decodeHtmlEntities(content.trim());
+        
+        console.log('🎨 Creating MCQ display');
+        console.log('🎨 Content length:', cleanContent.length);
+
+        // Check if this contains multiple questions
+        const hasMultipleQuestions = cleanContent.includes('QUESTION 1:') || 
+                                   cleanContent.includes('QUESTION 2:') ||
+                                   cleanContent.match(/QUESTION \d+:/);
+
+        if (hasMultipleQuestions) {
+          return createMultipleQuestionsDisplay(cleanContent);
+        } else {
+          return createSingleQuestionDisplay(cleanContent);
+        }
+      }
+
+      // Create display for single question
+      function createSingleQuestionDisplay(cleanContent) {
+        // Parse the MCQ content to extract different sections
+        const lines = cleanContent.split('\n');
+        let questionType = '';
+        let correctAnswers = '';
+        let explanation = '';
+        let currentSection = '';
+
+        for (let line of lines) {
+          line = line.trim();
+          if (line.startsWith('QUESTION TYPE:')) {
+            questionType = line.replace('QUESTION TYPE:', '').trim();
+            currentSection = 'type';
+          } else if (line.startsWith('CORRECT ANSWER')) {
+            correctAnswers = line.replace(/CORRECT ANSWER[S]*:/, '').trim();
+            currentSection = 'answers';
+          } else if (line.startsWith('EXPLANATION:')) {
+            explanation = line.replace('EXPLANATION:', '').trim();
+            currentSection = 'explanation';
+          } else if (line && currentSection === 'explanation') {
+            explanation += '\n' + line;
+          }
+        }
+
+        // If parsing failed, use the content as-is
+        if (!correctAnswers && !explanation) {
+          explanation = cleanContent;
+          correctAnswers = 'See explanation below';
+        }
+
+        const mcqHtml = `
+          <div class="mcq-container">
+            <div class="mcq-header">
+              <span class="mcq-type">📝 Multiple Choice Question</span>
+              <button class="copy-btn" onclick="event.preventDefault(); event.stopPropagation(); copyToClipboard(this.getAttribute('data-content'), this); return false;" data-content="${cleanContent.replace(/"/g, '&quot;').replace(/`/g, '&#96;')}" style="pointer-events: auto;">Copy Answer</button>
+            </div>
+            <div class="mcq-content">
+              <div class="mcq-answer-section">
+                <div class="mcq-answer-header">✅ Correct Answer(s):</div>
+                <div class="mcq-answer-text">${correctAnswers || 'See explanation below'}</div>
+              </div>
+              ${explanation ? `
+                <div class="mcq-explanation-section">
+                  <div class="mcq-explanation-header">💡 Explanation:</div>
+                  <div class="mcq-explanation-text">${explanation.replace(/\n/g, '<br>')}</div>
+                </div>
+              ` : ''}
+            </div>
+          </div>
+        `;
+        
+        return mcqHtml;
+      }
+
+      // Create display for multiple questions
+      function createMultipleQuestionsDisplay(cleanContent) {
+        const questions = [];
+        const lines = cleanContent.split('\n');
+        let currentQuestion = null;
+        let currentSection = '';
+
+        for (let line of lines) {
+          line = line.trim();
+          
+          // Check for question start
+          const questionMatch = line.match(/^QUESTION (\d+):/);
+          if (questionMatch) {
+            // Save previous question if exists
+            if (currentQuestion) {
+              questions.push(currentQuestion);
+            }
+            
+            // Start new question
+            currentQuestion = {
+              number: questionMatch[1],
+              type: '',
+              correctAnswers: '',
+              explanation: ''
+            };
+            currentSection = '';
+            continue;
+          }
+          
+          if (!currentQuestion) continue;
+          
+          if (line.startsWith('QUESTION TYPE:')) {
+            currentQuestion.type = line.replace('QUESTION TYPE:', '').trim();
+            currentSection = 'type';
+          } else if (line.startsWith('CORRECT ANSWER')) {
+            currentQuestion.correctAnswers = line.replace(/CORRECT ANSWER[S]*:/, '').trim();
+            currentSection = 'answers';
+          } else if (line.startsWith('EXPLANATION:')) {
+            currentQuestion.explanation = line.replace('EXPLANATION:', '').trim();
+            currentSection = 'explanation';
+          } else if (line && currentSection === 'explanation') {
+            currentQuestion.explanation += '\n' + line;
+          } else if (line.startsWith('[Type:') || line.includes('Coding Problem')) {
+            // Handle mixed content - coding solutions
+            currentQuestion.type = 'Coding Problem';
+            currentQuestion.solution = line;
+            currentSection = 'solution';
+          } else if (currentSection === 'solution' && line) {
+            currentQuestion.solution += '\n' + line;
+          }
+        }
+        
+        // Add the last question
+        if (currentQuestion) {
+          questions.push(currentQuestion);
+        }
+
+        // Generate HTML for all questions
+        let questionsHtml = `
+          <div class="multiple-questions-container">
+            <div class="mcq-header">
+              <span class="mcq-type">📝 Multiple Questions (${questions.length} questions)</span>
+              <button class="copy-btn" onclick="event.preventDefault(); event.stopPropagation(); copyToClipboard(this.getAttribute('data-content'), this); return false;" data-content="${cleanContent.replace(/"/g, '&quot;').replace(/`/g, '&#96;')}" style="pointer-events: auto;">Copy All Answers</button>
+            </div>
+        `;
+
+        questions.forEach((question, index) => {
+          if (question.type === 'Coding Problem' || question.solution) {
+            // Render as code question
+            const cleanSolution = question.solution || '';
+            questionsHtml += `
+              <div class="question-block">
+                <div class="question-header">
+                  <span class="question-number">Question ${question.number || index + 1}:</span>
+                  <span class="question-type">💻 Coding Problem</span>
+                </div>
+                <div class="code-solution">
+                  <pre><code class="language-${selectedLanguage || 'python'}">${cleanSolution}</code></pre>
+                </div>
+              </div>
+            `;
+          } else {
+            // Render as MCQ question
+            questionsHtml += `
+              <div class="question-block">
+                <div class="question-header">
+                  <span class="question-number">Question ${question.number || index + 1}:</span>
+                  <span class="question-type">📝 ${question.type || 'Multiple Choice Question'}</span>
+                </div>
+                <div class="mcq-content">
+                  <div class="mcq-answer-section">
+                    <div class="mcq-answer-header">✅ Correct Answer(s):</div>
+                    <div class="mcq-answer-text">${question.correctAnswers || 'See explanation below'}</div>
+                  </div>
+                  ${question.explanation ? `
+                    <div class="mcq-explanation-section">
+                      <div class="mcq-explanation-header">💡 Explanation:</div>
+                      <div class="mcq-explanation-text">${question.explanation.replace(/\n/g, '<br>')}</div>
+                    </div>
+                  ` : ''}
+                </div>
+              </div>
+            `;
+          }
+        });
+
+        questionsHtml += '</div>';
+        return questionsHtml;
+      }
+
+      // Apply Prism.js highlighting to rendered code
+      function applyPrismHighlighting() {
+        if (typeof Prism !== 'undefined') {
+          // Highlight all code blocks
+          Prism.highlightAll();
+          console.log('🎨 Applied Prism.js highlighting');
+        } else {
+          console.warn('⚠️ Prism.js not loaded');
+        }
+      }
+
+      // Copy to clipboard function
+      async function copyToClipboard(text, buttonElement) {
+        console.log('Copying to clipboard:', text.substring(0, 50) + '...');
+        
+        // Try using electronAPI first (more reliable)
+        if (window.electronAPI && window.electronAPI.copyToClipboard) {
+          try {
+            const result = await window.electronAPI.copyToClipboard(text);
+            if (result.success) {
+              showCopiedFeedback(buttonElement);
+              return;
+            } else {
+              console.error('ElectronAPI copy failed:', result.error);
+            }
+          } catch (error) {
+            console.error('ElectronAPI copy error:', error);
+          }
+        }
+        
+        // Fallback to browser clipboard API
+        if (navigator.clipboard && window.isSecureContext) {
+          navigator.clipboard.writeText(text).then(() => {
+            showCopiedFeedback(buttonElement);
+          }).catch(err => {
+            console.error('Failed to copy:', err);
+            fallbackCopyTextToClipboard(text, buttonElement);
+          });
+        } else {
+          fallbackCopyTextToClipboard(text, buttonElement);
+        }
+      }
+      
+      // Show copied feedback on button
+      function showCopiedFeedback(buttonElement) {
+        if (buttonElement) {
+          const originalText = buttonElement.textContent;
+          buttonElement.textContent = '✓ Copied!';
+          buttonElement.style.background = 'rgba(76, 175, 80, 0.3)';
+          buttonElement.style.borderColor = 'rgba(76, 175, 80, 0.5)';
+          setTimeout(() => {
+            buttonElement.textContent = originalText;
+            buttonElement.style.background = '';
+            buttonElement.style.borderColor = '';
+          }, 2000);
+        }
+        showTemporaryMessage('Code copied to clipboard!');
+      }
+
+      // Fallback copy method
+      function fallbackCopyTextToClipboard(text) {
+        const textArea = document.createElement("textarea");
+        textArea.value = text;
+        textArea.style.top = "0";
+        textArea.style.left = "0";
+        textArea.style.position = "fixed";
+        document.body.appendChild(textArea);
+        textArea.focus();
+        textArea.select();
+        try {
+          document.execCommand('copy');
+          showTemporaryMessage('Code copied to clipboard!');
+        } catch (err) {
+          console.error('Fallback copy failed:', err);
+        }
+        document.body.removeChild(textArea);
+      }
+
+      // Show temporary message
+      function showTemporaryMessage(message) {
+        const msgDiv = document.createElement('div');
+        msgDiv.style.cssText = `
+          position: fixed;
+          top: 50%;
+          left: 50%;
+          transform: translate(-50%, -50%);
+          background: rgba(76, 175, 80, 0.9);
+          color: white;
+          padding: 10px 20px;
+          border-radius: 6px;
+          z-index: 10001;
+          font-size: 14px;
+          backdrop-filter: blur(5px);
+        `;
+        msgDiv.textContent = message;
+        document.body.appendChild(msgDiv);
+        setTimeout(() => {
+          document.body.removeChild(msgDiv);
+        }, 2000);
+      }
+
+      // Toggle overlay visibility
+      function toggleOverlay(event) {
+        if (event) {
+          event.stopPropagation();
+          event.preventDefault();
+        }
+        console.log('Toggle overlay clicked, current state:', overlayVisible);
+        overlayVisible = !overlayVisible;
+        if (overlayVisible) {
+          stealthOverlay.classList.add('active');
+          console.log('Overlay shown');
+          // Measure and adjust window size when overlay is shown
+          // Give more time for layout to stabilize
+          setTimeout(measureContentAndResize, 300);
+        } else {
+          stealthOverlay.classList.remove('active');
+          console.log('Overlay hidden');
+        }
+        return false;
+      }
+
+      // Measure content and resize window accordingly
+      function measureContentAndResize() {
+        if (!overlayVisible) return;
+        
+        try {
+          const overlayContent = document.querySelector('.overlay-content');
+          if (!overlayContent) return;
+          
+          // Get the actual content height including all content
+          const contentHeight = overlayContent.scrollHeight;
+          const bodyHeight = document.body.scrollHeight;
+          const maxContentHeight = Math.max(contentHeight, bodyHeight);
+          const viewportHeight = window.innerHeight;
+          
+          console.log('📏 Content measurement:', {
+            contentHeight,
+            bodyHeight,
+            maxContentHeight,
+            viewportHeight,
+            needsResize: maxContentHeight > viewportHeight
+          });
+          
+          // Always resize to accommodate all content, no matter how tall
+          const newHeight = maxContentHeight + 100; // Add generous padding
+          console.log('🔄 Requesting window resize to height:', newHeight);
+          
+          if (window.electronAPI && window.electronAPI.resizeWindow) {
+            window.electronAPI.resizeWindow(window.innerWidth, newHeight);
+          }
+        } catch (error) {
+          console.error('❌ Error measuring content:', error);
+        }
+      }
+
+      // Observe content changes to trigger resize
+      function setupContentObserver() {
+        if (!window.ResizeObserver) return;
+        
+        let lastWidth = 0;
+        let lastHeight = 0;
+        
+        const resizeObserver = new ResizeObserver((entries) => {
+          if (overlayVisible && overlayContent) {
+            const entry = entries.find(e => e.target === overlayContent);
+            if (entry) {
+              const newWidth = entry.contentRect.width;
+              const newHeight = entry.contentRect.height;
+              
+              // Trigger resize for any significant change (>20px) to be more responsive
+              // This allows for better handling of code length changes
+              if (Math.abs(newWidth - lastWidth) > 20 || Math.abs(newHeight - lastHeight) > 20) {
+                lastWidth = newWidth;
+                lastHeight = newHeight;
+                
+                console.log('Content size changed significantly:', { newWidth, newHeight });
+                
+                // Debounce the resize calls with shorter timeout for better responsiveness
+                clearTimeout(window.resizeTimeout);
+                window.resizeTimeout = setTimeout(measureContentAndResize, 150);
+              }
+            }
+          }
+        });
+        
+        // Observe the overlay content
+        if (overlayContent) {
+          resizeObserver.observe(overlayContent);
+        }
+        
+        // Also observe critical content areas that might change size
+        const responseContent = document.getElementById('responseContent');
+        if (responseContent) {
+          resizeObserver.observe(responseContent);
+        }
+      }
+
+      // Update screenshot queue display
+      function updateScreenshotQueue(screenshots) {
+        screenshotQueue = screenshots;
+        queueCountElement.textContent = screenshots.length;
+        
+        screenshotQueueElement.innerHTML = '';
+        screenshots.forEach((screenshot, index) => {
+          const item = document.createElement('div');
+          item.className = 'screenshot-item';
+          item.innerHTML = `<img src="${screenshot.preview}" alt="Screenshot ${index + 1}" />`;
+          screenshotQueueElement.appendChild(item);
+        });
+        
+        // Trigger resize when screenshots are updated
+        if (overlayVisible) {
+          setTimeout(measureContentAndResize, 100);
+        }
+      }
+
+      // Display AI response with new layout
+      function displayResponse(data) {
+        console.log('Displaying response:', data);
+        
+        if (data.solution || data.correctedSolution) {
+          let content = data.solution || data.correctedSolution;
+          
+          // Debug logging to trace HTML entity issues
+          console.log('🔍 Raw content contains &#39;:', content.includes('&#39;'));
+          console.log('🔍 Raw content sample:', content.substring(0, 300));
+          
+          // Additional decoding safety check for any residual HTML entities
+          content = decodeHtmlEntities(content);
+          
+          console.log('🔍 After decoding contains &#39;:', content.includes('&#39;'));
+          console.log('🔍 After decoding sample:', content.substring(0, 300));
+          
+          // Check if this is an MCQ, MIXED, or coding solution
+          const isMCQ = data.type === 'MCQ' || 
+                       content.includes('QUESTION TYPE:') || 
+                       content.includes('CORRECT ANSWER') ||
+                       content.includes('Multiple Choice Question');
+          
+          const isMixed = data.type === 'MIXED' || 
+                         content.includes('QUESTION 1:') && 
+                         (content.includes('CORRECT ANSWER') || content.includes('[Type: Coding Problem]'));
+          
+          let displayContent;
+          if (isMCQ || isMixed) {
+            displayContent = createMCQDisplay(content);
+          } else {
+            displayContent = createCodeDisplay(content, selectedLanguage);
+          }
+          
+          responseContent.innerHTML = displayContent;
+          
+          // Apply Prism.js highlighting for code blocks (works for both pure coding and mixed content)
+          if (!isMCQ || isMixed) {
+            setTimeout(applyPrismHighlighting, 50);
+          }
+        } else {
+          // Fallback for plain text responses
+          responseContent.innerHTML = `<div class="response-text">${escapeHtml(JSON.stringify(data, null, 2))}</div>`;
+        }
+        
+        // Force multiple layout recalculations and trigger resize after content is fully rendered
+        // This ensures the window resizes properly for long code content
+        requestAnimationFrame(() => {
+          // Add expanded class to overlay content
+          const overlayContent = document.querySelector('.overlay-content');
+          if (overlayContent) {
+            overlayContent.classList.add('expanded');
+          }
+          
+          measureContentAndResize();
+          // Additional resize after a short delay to catch any delayed rendering
+          setTimeout(() => {
+            measureContentAndResize();
+          }, 100);
+          // Final resize check after all content should be rendered
+          setTimeout(() => {
+            measureContentAndResize();
+          }, 300);
+        });
+      }
+
+      // Escape HTML to prevent XSS
+      function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+      }
+
+      // Show processing indicator
+      function showProcessing(message = 'Analyzing your screenshots...') {
+        // Add expanded class to show the main content area
+        const overlayContent = document.querySelector('.overlay-content');
+        if (overlayContent) {
+          overlayContent.classList.add('expanded');
+        }
+        
+        processingIndicator.classList.add('active');
+        responseContent.innerHTML = `<div class="response-loading">${message}</div>`;
+        
+        // Expand window
+        if (window.electronAPI && window.electronAPI.resizeWindowToContent) {
+          window.electronAPI.resizeWindowToContent(800, 400);
+        }
+      }
+
+      // Show solution processing
+      function showSolutionProcessing() {
+        showProcessing('🔍 Generating solution code...');
+      }
+
+      // Show explanation processing - REMOVED
+      // (explanation feature has been removed)
+
+      // Hide processing indicator
+      function hideProcessing() {
+        processingIndicator.classList.remove('active');
+      }
+
+      // Show error message
+      function showError(message) {
+        hideProcessing();
+        responseContent.innerHTML = `<div style="color: #f44336; text-align: center; padding: 40px 20px; display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1;">
+          <div style="font-size: 48px; margin-bottom: 15px;">❌</div>
+          <div style="font-size: 16px;"><strong>Error:</strong></div>
+          <div style="font-size: 14px; margin-top: 8px; color: #ff7961;">${escapeHtml(message)}</div>
+        </div>`;
+      }
+
+      // Reset display
+      function resetDisplay() {
+        hideProcessing();
+        hasSolutionDisplayed = false; // Reset the flag
+        screenshotQueue = [];
+        updateScreenshotQueue([]);
+        responseContent.innerHTML = '<div class="response-loading">Press Ctrl+H to take screenshot, then Ctrl+Enter to process...</div>';
+
+        // Hide explanation section
+        if (explanationSection) {
+          explanationSection.style.display = 'none';
+        }
+        
+        // Remove expanded class
+        const overlayContent = document.querySelector('.overlay-content');
+        if (overlayContent) {
+          overlayContent.classList.remove('expanded');
+        }
+        
+        // Resize back to default compact bar size (550x60)
+        if (window.electronAPI) {
+            window.electronAPI.resizeWindowToContent(550, 60);
+        }
+      }
+
+      // IPC Event Listeners
+      if (window.electronAPI) {
+        console.log('ElectronAPI detected, setting up listeners');
+        
+        // Set up language listener first
+        window.electronAPI.onSetLanguage((language) => {
+          console.log('Language set via IPC to:', language);
+          
+          // Update selected language
+          selectedLanguage = language;
+          window.__LANGUAGE__ = selectedLanguage;
+          
+          // Update dropdown state
+          const languageSelect = document.getElementById('language-select');
+          if (languageSelect) {
+            languageSelect.value = language;
+          }
+        });
+
+        // Screenshot taken
+        window.electronAPI.onScreenshotTaken((data) => {
+          console.log('Screenshot taken:', data);
+          // Auto-show overlay when screenshot is taken
+          if (!overlayVisible) {
+            toggleOverlay();
+          }
+          // Update the screenshot queue display
+          window.electronAPI.getScreenshotQueue().then(result => {
+            if (result.success) {
+              updateScreenshotQueue(result.screenshots);
+            }
+          });
+        });
+
+        // Processing events
+        window.electronAPI.onProcessingStart(() => {
+          console.log('Processing started...');
+          // Ensure overlay is visible
+          if (!overlayVisible) {
+            overlayVisible = true;
+            stealthOverlay.classList.add('active');
+          }
+          
+          // Don't show processing if we already have a solution displayed
+          if (!hasSolutionDisplayed) {
+            showProcessing();
+          } else {
+            console.log('Ignoring onProcessingStart - solution already displayed');
+          }
+        });
+
+        window.electronAPI.onSolutionSuccess((data) => {
+          console.log('Solution success:', data);
+          // Only handle this event if we don't already have a solution displayed
+          if (!hasSolutionDisplayed) {
+            hideProcessing();
+            displayResponse(data);
+            hasSolutionDisplayed = true; // Mark that solution is displayed
+          } else {
+            console.log('Ignoring SOLUTION_SUCCESS - solution already displayed');
+          }
+        });
+
+        // Handle solution generation (simplified without explanation)
+        window.electronAPI.onSolutionGenerated && window.electronAPI.onSolutionGenerated((data) => {
+          console.log('🔍 Solution generated event received:', data);
+          console.log('🔍 Solution type:', typeof data.solution);
+          console.log('🔍 Solution length:', data.solution ? data.solution.length : 'undefined');
+          console.log('🔍 Raw solution contains &#39;:', data.solution?.includes('&#39;'));
+          console.log('🔍 Solution preview:', data.solution ? data.solution.substring(0, 200) + '...' : 'no solution');
+          
+          // Display the solution code
+          if (data.solution && typeof data.solution === 'string' && data.solution.trim().length > 0) {
+            console.log('Creating code display for solution...');
+            
+            // Ensure overlay is visible
+            if (!overlayVisible) {
+              overlayVisible = true;
+              stealthOverlay.classList.add('active');
+            }
+            
+            // Add expanded class to overlay content to show the main content area
+            const overlayContent = document.querySelector('.overlay-content');
+            if (overlayContent) {
+              overlayContent.classList.add('expanded');
+            }
+            
+            // Clear any existing content first
+            responseContent.innerHTML = '';
+            
+            try {
+              // Ensure the solution is properly decoded before display
+              let cleanSolution = decodeHtmlEntities(data.solution);
+              console.log('🔍 After decoding contains &#39;:', cleanSolution.includes('&#39;'));
+              console.log('🔍 Clean solution preview:', cleanSolution.substring(0, 200) + '...');
+              
+              const codeDisplay = createCodeDisplay(cleanSolution, selectedLanguage);
+              responseContent.innerHTML = codeDisplay;
+              
+              // Apply Prism.js highlighting after content is inserted
+              setTimeout(applyPrismHighlighting, 50);
+              
+              // Scroll to top so user sees the code from the beginning
+              setTimeout(scrollToTop, 100);
+              
+              hasSolutionDisplayed = true; // Mark that solution is displayed
+              console.log('✅ Solution code displayed, HTML length:', responseContent.innerHTML.length);
+              
+              hideProcessing();
+              
+              // Show explanation section with loading message
+              if (explanationSection) {
+                const explanationTextElement = explanationContent.querySelector('.explanation-text');
+                if (explanationTextElement) {
+                  explanationTextElement.textContent = '🤖 Generating explanation...';
+                }
+                explanationSection.style.display = 'block';
+              }
+              
+              // Expand window to show results
+              if (window.electronAPI && window.electronAPI.resizeWindowToContent) {
+                // Give some time for the content to render
+                setTimeout(() => {
+                  const contentHeight = document.body.scrollHeight || 600;
+                  window.electronAPI.resizeWindowToContent(800, Math.max(500, contentHeight));
+                }, 100);
+              }
+              
+              // Trigger resize for the code
+              measureContentAndResize();
+            } catch (error) {
+              console.error('❌ Error creating code display:', error);
+              showError('Failed to display solution code. Please try again.');
+            }
+          } else {
+            console.error('❌ Invalid solution data:', data);
+            showError('Received invalid solution data. Please try again.');
+          }
+        });
+
+        // Handle explanation generation
+        window.electronAPI.onExplanationGenerated && window.electronAPI.onExplanationGenerated((data) => {
+          console.log('Explanation generated:', data);
+          
+          if (data.explanation && typeof data.explanation === 'string' && data.explanation.trim().length > 0) {
+            console.log('Displaying explanation in left panel...');
+            
+            // Clean the explanation text - remove markdown formatting and decode HTML entities
+            let cleanExplanation = decodeHtmlEntities(data.explanation.trim());
+            
+            // Remove markdown headers (##, ###, etc.)
+            cleanExplanation = cleanExplanation.replace(/^#{1,6}\s+/gm, '');
+            
+            // Remove markdown bold (**text** or __text__)
+            cleanExplanation = cleanExplanation.replace(/\*\*(.*?)\*\*/g, '$1');
+            cleanExplanation = cleanExplanation.replace(/__(.*?)__/g, '$1');
+            
+            // Remove markdown italic (*text* or _text_)
+            cleanExplanation = cleanExplanation.replace(/\*(.*?)\*/g, '$1');
+            cleanExplanation = cleanExplanation.replace(/_(.*?)_/g, '$1');
+            
+            // Remove markdown code blocks (```code```)
+            cleanExplanation = cleanExplanation.replace(/```[\w]*\n([\s\S]*?)\n```/g, '$1');
+            
+            // Remove inline code (`code`)
+            cleanExplanation = cleanExplanation.replace(/`([^`]+)`/g, '$1');
+            
+            // Clean up extra whitespace and normalize line breaks
+            cleanExplanation = cleanExplanation.replace(/\n\s*\n\s*\n/g, '\n\n');
+            cleanExplanation = cleanExplanation.trim();
+            
+            // Update the explanation content
+            const explanationTextElement = explanationContent.querySelector('.explanation-text');
+            if (explanationTextElement) {
+              explanationTextElement.textContent = cleanExplanation;
+            }
+            
+            // Show the explanation section
+            explanationSection.style.display = 'block';
+            
+            console.log('✅ Explanation displayed in left panel');
+            
+            // Trigger resize for the added content
+            measureContentAndResize();
+          } else {
+            console.error('❌ Invalid explanation data:', data);
+          }
+        });
+
+        window.electronAPI.onSolutionError((error) => {
+          console.log('Solution error:', error);
+          showError(error);
+        });
+
+        window.electronAPI.onDebugSuccess((data) => {
+          console.log('🔧 Debug success:', data);
+          console.log('🔧 Debug data type:', typeof data);
+          console.log('🔧 Debug correctedSolution:', data.correctedSolution ? data.correctedSolution.substring(0, 100) + '...' : 'none');
+          
+          if (data && (data.correctedSolution || data.solution)) {
+            hideProcessing();
+            try {
+              displayResponse(data);
+              // Apply Prism.js highlighting after content is displayed
+              setTimeout(applyPrismHighlighting, 50);
+            } catch (error) {
+              console.error('❌ Error displaying debug response:', error);
+              showError('Failed to display debug solution. Please try again.');
+            }
+          } else {
+            console.error('❌ Invalid debug data received:', data);
+            showError('Received invalid debug data. Please try again.');
+          }
+        });
+
+        window.electronAPI.onDebugError((error) => {
+          console.log('Debug error:', error);
+          showError(error);
+        });
+
+        window.electronAPI.onNoScreenshots(() => {
+          // Don't clear content if we already have a solution displayed
+          if (!hasSolutionDisplayed) {
+            hideProcessing();
+            responseContent.innerHTML = '<div class="response-loading">No screenshots in queue. Press Ctrl+H to take a screenshot.</div>';
+          } else {
+            console.log('Ignoring onNoScreenshots - solution already displayed');
+          }
+        });
+
+        window.electronAPI.onResetView(() => {
+          resetDisplay();
+        });
+
+        // Handle copy code request from shortcut
+        window.electronAPI.onCopyCodeRequest && window.electronAPI.onCopyCodeRequest(async () => {
+          console.log('Copy code request received from shortcut');
+          // Look for the copy button in the current solution display
+          const copyBtn = document.querySelector('.copy-btn');
+          if (copyBtn && copyBtn.getAttribute('data-code')) {
+            const code = copyBtn.getAttribute('data-code');
+            try {
+              const result = await window.electronAPI.copyToClipboard(code);
+              if (result.success) {
+                console.log('Code copied via keyboard shortcut');
+                if (typeof showTemporaryMessage === 'function') {
+                  showTemporaryMessage('Code copied to clipboard!');
+                }
+              } else {
+                console.error('Failed to copy code:', result.error);
+                if (typeof showTemporaryMessage === 'function') {
+                  showTemporaryMessage('Failed to copy code');
+                }
+              }
+            } catch (error) {
+              console.error('Error copying code:', error);
+              if (typeof showTemporaryMessage === 'function') {
+                showTemporaryMessage('Error copying code');
+              }
+            }
+          } else {
+            console.log('No code available to copy');
+            // Show a temporary message to user
+            if (typeof showTemporaryMessage === 'function') {
+              showTemporaryMessage('No code available to copy');
+            }
+          }
+        });
+
+        // Get current screenshot queues on load
+        window.electronAPI.getScreenshotQueue().then(result => {
+          if (result.success) {
+            updateScreenshotQueue(result.screenshots);
+          }
+        }).catch(error => {
+          console.error('Error loading initial screenshot queue:', error);
+        });
+      }
+
+      // Initialize components
+      setupLanguageSelection();
+      setupOpacitySlider();
+      setupContentObserver();
+      
+      // Initialize overlay as visible (window starts visible)
+      if (stealthOverlay) {
+        stealthOverlay.classList.add('active');
+        console.log('Overlay initialized as visible');
+      }
+
+      // Listen for language changes from keyboard shortcuts
+      window.addEventListener('language-changed', (event) => {
+        const newLanguage = event.detail.language;
+        console.log('Language changed via shortcut to:', newLanguage);
+        
+        // Update selected language
+        selectedLanguage = newLanguage;
+        window.__LANGUAGE__ = selectedLanguage;
+        
+        // Update dropdown state
+        const languageSelect = document.getElementById('language-select');
+        if (languageSelect) {
+          languageSelect.value = newLanguage;
+        }
+      });
+
+      // Handle clicking on overlay background to close
+      stealthOverlay.addEventListener('click', (e) => {
+        if (e.target === stealthOverlay) {
+          toggleOverlay();
+        }
+      });
+
+      // Prevent overlay from closing when clicking inside it
+      if (stealthOverlay) {
+        stealthOverlay.addEventListener('click', (e) => {
+          // Only prevent default if clicking on the overlay background, not content
+          if (e.target === stealthOverlay) {
+            e.stopPropagation();
+          }
+        });
+      }
+
+      // Allow clicking anywhere on overlay content without closing
+      const overlayContent = document.querySelector('.overlay-content');
+      if (overlayContent) {
+        overlayContent.addEventListener('click', (e) => {
+          e.stopPropagation();
+        });
+      }
+
+      // Keyboard shortcuts (backup in case global shortcuts don't work)
+      document.addEventListener('keydown', (e) => {
+        if (e.ctrlKey || e.metaKey) {
+          // Handle Ctrl+Shift combinations
+          if (e.shiftKey) {
+            // Removed scroll functionality
+          } else {
+            // Handle regular Ctrl combinations
+            switch (e.key.toLowerCase()) {
+              case 'b':
+                e.preventDefault();
+                toggleOverlay();
+                break;
+              case 'h':
+                if (window.electronAPI) {
+                  e.preventDefault();
+                  window.electronAPI.takeScreenshot();
+                }
+                break;
+              case 'enter':
+                if (window.electronAPI) {
+                  e.preventDefault();
+                  window.electronAPI.processScreenshots();
+                }
+                break;
+              case 'g':
+                if (window.electronAPI) {
+                  e.preventDefault();
+                  window.electronAPI.resetView();
+                }
+                break;
+            }
+          }
+        }
+      });
+
+      console.log('Stealth overlay initialized');
+    </script>
+  </body>
+</html>
